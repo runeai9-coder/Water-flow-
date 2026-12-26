@@ -23,12 +23,26 @@ textarea{flex:1;resize:none;max-height:180px}
 dialog{width:min(520px,92vw);color:inherit;background:#171b20;border:1px solid #2b313a;border-radius:12px}
 dialog input{width:100%}dialog .row{margin-top:6px}
 @media(max-width:700px){aside{position:fixed;top:52px;bottom:0;z-index:2}}
+header{background:#13161acc}
+button{transition:background .15s,border-color .15s,transform .05s}button:hover:not(:disabled){background:#232932}button:active:not(:disabled){transform:scale(.97)}
+#send{background:#E8A33D;color:#171105;border-color:#E8A33D;font-weight:600}#send:hover:not(:disabled){background:#f2b356}
+#status::before{content:"●";margin-right:6px;font-size:10px}
+aside button{border-color:transparent;background:transparent;text-align:left}aside .on{background:#2b2418}
+#new{border-color:#E8A33D55;text-align:center}#filter{width:100%}
+footer{margin-bottom:12px;background:#171b20;border:1px solid #2b313a;border-radius:16px;width:min(800px,calc(100% - 24px))}
+footer:focus-within{border-color:#E8A33D88}footer textarea{background:transparent;border:0;outline:0}
+.m{line-height:1.6;border:1px solid #232830}.user{border-color:#4a3a1c}
+.m h4{margin:8px 0 2px;font-size:15px}.m code{background:#0a0c0e;border-radius:4px;padding:1px 5px}.m pre code{padding:0}
+.empty h1{font-size:30px}.empty button{margin:4px;border-radius:20px}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#2b313a;border-radius:9px}
+dialog::backdrop{background:#000a;backdrop-filter:blur(3px)}
+body.drag::after{content:"Drop .gguf to import";position:fixed;inset:10px;z-index:5;display:grid;place-content:center;font-size:22px;border:2px dashed #E8A33D;border-radius:16px;background:#0f1114dd;pointer-events:none}
 </style>
 <header><button id="menu" title="Sidebar (Ctrl+B)">☰</button><b>🍁 Water Flow</b><span id="status">Idle</span>
 <button id="pill" title="Model Manager (Ctrl+M)"></button><button id="help" title="Shortcuts (Ctrl+/)">?</button></header>
 <div id="wrap">
 <aside><div class="row"><button data-tab="chat">Chat</button></div><div class="row"><button data-tab="agent">Agent / Workflow</button></div><div class="row"><button data-tab="conn">Connectors</button></div>
-<hr style="width:100%;border-color:#232830"><button id="new">+ New chat</button><div id="sessions"></div></aside>
+<hr style="width:100%;border-color:#232830"><button id="new">+ New chat</button><input id="filter" placeholder="Search chats…"><div id="sessions"></div></aside>
 <section id="chat"><div id="log"></div>
 <footer><button id="mic" title="Voice (Ctrl+Space)">🎤</button><textarea id="input" rows="1" placeholder="Message Ember…"></textarea><button id="send">Send</button><button id="stop" hidden>Stop</button></footer></section>
 <section id="agent"><div class="empty"><h2>Agent / Workflow</h2>Screen control and execution modes are not built yet.<br>Ember can only chat in this version.</div></section>
@@ -52,11 +66,15 @@ const save=()=>{try{localStorage.setItem('wf-chats',JSON.stringify(chats))}catch
 function el(tag,text,parent,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent?.append(e);return e}
 function tab(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('show',s.id===id));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id))}
 function newChat(){if(busy)return;cur=chats.find(c=>!c.msgs.length);if(!cur){cur={title:'New chat',msgs:[]};chats.unshift(cur)}render();tab('chat');$('input').focus()}
-function sessions(){$('sessions').textContent='';for(const c of chats){const r=el('div','',$('sessions'),'row');
+function sessions(){$('sessions').textContent='';const q=$('filter').value.toLowerCase();for(const c of chats.filter(c=>c.title.toLowerCase().includes(q))){const r=el('div','',$('sessions'),'row');
  el('button',c.title,r,c===cur?'on':'').onclick=()=>{if(!busy){cur=c;render();tab('chat')}};
  el('button','✎',r).onclick=()=>{const i=document.createElement('input');i.value=c.title;r.replaceChildren(i);i.focus();i.onblur=()=>{c.title=i.value.trim()||c.title;save();sessions()};i.onkeydown=e=>{if(e.key==='Enter')i.blur()}};
  el('button','✕',r).onclick=e=>{if(busy)return;const b=e.target;if(b.textContent==='✕'){b.textContent='Delete?';return}chats=chats.filter(x=>x!==c);save();c===cur?newChat():sessions()}}}
-function body(box,t){box.textContent='';t.split('```').forEach((part,i)=>{if(i%2){const code=part.replace(/^[\w+-]*\n/,''),pre=el('pre','',box);el('button','Copy code',pre).onclick=()=>navigator.clipboard.writeText(code);el('div',code,pre)}else if(part)el('span',part,box)})}
+function inline(parent,t){t.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).forEach(x=>{if(/^`.+`$/.test(x))el('code',x.slice(1,-1),parent);else if(/^\*\*.+\*\*$/.test(x))el('b',x.slice(2,-2),parent);else parent.append(x)})}
+function body(box,t){box.textContent='';t.split('```').forEach((part,i)=>{
+ if(i%2){const code=part.replace(/^[\w+-]*\n/,''),pre=el('pre','',box),btn=el('button','Copy code',pre);btn.onclick=()=>{navigator.clipboard.writeText(code);btn.textContent='Copied ✓'};el('code',code,el('div','',pre));return}
+ part.split('\n').forEach((line,n,all)=>{const h=line.match(/^#{1,4} (.*)/);if(h){inline(el('h4','',box),h[1]);return}
+  inline(box,line.replace(/^(\s*)[-*] /,'$1• '));if(n<all.length-1)box.append('\n')})})}
 function card(m){const d=el('div','',$('log'),'m '+m.role);el('small',(m.role==='user'?'You':'Ember')+' · '+new Date(m.at).toLocaleTimeString(),d);body(el('div','',d),m.content);return d}
 function render(){$('log').textContent='';cur.msgs.forEach(card);
  if(!cur.msgs.length){const e=el('div','',$('log'),'empty');el('h1','🍁 Water Flow',e);for(const p of ['Explain this error','Write a Blender script','Plan my day'])el('button',p,e).onclick=()=>{$('input').value=p+': ';$('input').focus()}}
@@ -89,13 +107,15 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();
  if(e.ctrlKey&&!e.altKey){const act={' ':voice,d:voice,k:()=>{$('find').value='';palette();open('pal')},n:newChat,b:()=>document.body.classList.toggle('closed'),m:()=>open('models'),'/':()=>open('keys')}[k];if(act){e.preventDefault();act()}return}
  if(k==='escape'){if(Date.now()-esc<800){e.preventDefault();rec?.abort();invoke('stop')}esc=Date.now()}
  if(k==='enter'&&!e.shiftKey&&!e.isComposing&&e.target===$('input')){e.preventDefault();send()}},true);
-(async()=>{await listen('token',e=>{if(!live)return;live.m.content+=e.payload;body(live.box,live.m.content);$('log').scrollTop=1e9});
+(async()=>{await listen('token',e=>{if(!live)return;live.m.content+=e.payload;const l=$('log'),stick=l.scrollHeight-l.scrollTop-l.clientHeight<80;body(live.box,live.m.content);if(stick)l.scrollTop=1e9});
  await listen('status',e=>$('status').textContent=e.payload.state);await listen('done',e=>finish(e.payload));
- await listen('tauri://drag-drop',async e=>{open('models');for(const path of e.payload.paths){$('dir').textContent='Importing '+path+'…';
+ await listen('tauri://drag-enter',()=>document.body.classList.add('drag'));await listen('tauri://drag-leave',()=>document.body.classList.remove('drag'));
+ await listen('tauri://drag-drop',async e=>{document.body.classList.remove('drag');open('models');for(const path of e.payload.paths){$('dir').textContent='Importing '+path+'…';
   try{await invoke('import_model',{path});await scan()}catch(x){$('dir').textContent=String(x)}}});
  await scan()})();
 $('menu').onclick=()=>document.body.classList.toggle('closed');$('pill').onclick=()=>open('models');$('help').onclick=()=>open('keys');
-$('new').onclick=newChat;$('send').onclick=send;$('stop').onclick=()=>invoke('stop');$('mic').onclick=voice;$('rescan').onclick=scan;$('input').oninput=grow;$('find').oninput=palette;
+$('new').onclick=newChat;$('send').onclick=send;$('stop').onclick=()=>invoke('stop');$('mic').onclick=voice;$('rescan').onclick=scan;$('input').oninput=grow;$('find').oninput=palette;$('filter').oninput=sessions;
+$('find').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('hits').querySelector('button')?.click()}};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 if(innerWidth<700)document.body.classList.add('closed');
 newChat();

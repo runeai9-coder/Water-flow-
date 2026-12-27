@@ -66,7 +66,7 @@ fn helper(app: &App, op: &str, arg: &str) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
-fn scan(app: State<App>) -> (String, Vec<(Slot, Option<String>)>, Vec<String>) {
+fn scan(app: State<App>) -> Result<(String, Vec<(Slot, Option<String>)>, Vec<String>), String> {
     let files = all_files(&app);
     let slots = SLOTS.into_iter()
         .map(|s| (s, find(&app, s, &files).map(|p| p.display().to_string())))
@@ -77,7 +77,7 @@ fn scan(app: State<App>) -> (String, Vec<(Slot, Option<String>)>, Vec<String>) {
         else if wf_core::detect(name).is_none() { Some(format!("{}: name not recognised, use Choose file", p.display())) }
         else { None }
     }).take(10).collect();
-    (app.models.display().to_string(), slots, rejected)
+    Ok((app.models.display().to_string(), slots, rejected))
 }
 
 #[tauri::command(async)]

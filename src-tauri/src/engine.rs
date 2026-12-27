@@ -22,7 +22,10 @@ fn status(app: &AppHandle, state: impl Into<String>) {
 }
 
 fn prompt(slot: Slot, msgs: &[Msg]) -> String {
-    let system = "You are Ember, a concise local assistant inside Water Flow. You cannot see the screen or control the computer in this version.";
+    let (system, msgs) = match msgs.first() {
+        Some(m) if m.role == "system" => (m.content.as_str(), &msgs[1..]),
+        _ => ("You are Ember, a concise local assistant inside Water Flow. You cannot see the screen or control the computer in this chat.", msgs),
+    };
     let turn = |role: &str, text: &str| {
         let text = text.replace("<|", "< |");
         if slot == Slot::Backup { format!("<|{role}|>\n{text}<|end|>\n") }
@@ -65,8 +68,9 @@ fn generate(backend: &LlamaBackend, m: &Loaded, mut job: Job, app: &AppHandle, s
     let tokens = loop {
         let t = vocab.tokenize(prompt(job.slot, &job.messages).as_bytes(), false, true);
         if t.len() + MAX_REPLY <= N_CTX as usize { break t; }
-        if job.messages.len() <= 1 { return Err("That message is too long for the 4096-token context.".into()); }
-        job.messages.remove(0);
+        let keep = usize::from(job.messages.first().is_some_and(|m| m.role == "system"));
+        if job.messages.len() <= keep + 1 { return Err("That message is too long for the 4096-token context.".into()); }
+        job.messages.remove(keep);
     };
     let mut ctx = m.model.new_context(backend, ctx_params()).map_err(|e| e.to_string())?;
     let mut batch = LlamaBatch::new(BATCH, 1);

@@ -12,7 +12,7 @@ pub fn detect(name: &str) -> Option<Slot> {
     if stem.ends_with(')') && stem.contains(" (") { return None; }
     if n.contains("coder") { Some(Slot::Coder) }
     else if n.contains("phi") { Some(Slot::Backup) }
-    else if n.contains("qwen") && n.contains("instruct") { Some(Slot::Orchestrator) }
+    else if n.contains("qwen") { Some(Slot::Orchestrator) }
     else { None }
 }
 
